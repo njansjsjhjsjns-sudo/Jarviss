@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>JARVIS – Voice Assistant</title>
+<style>
+:root{--bg:#050b14;--panel:#0b1626;--text:#dff6ff;--muted:#7fa3b8;--cyan:#27d8ff;--line:#13314a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 0,#0a2038,var(--bg) 60%);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:560px;margin:0 auto;padding:18px}
+h1{margin:6px 0 2px;text-align:center;letter-spacing:.35em;font-weight:300;color:var(--cyan);text-shadow:0 0 18px var(--cyan)}
+.sub{text-align:center;color:var(--muted);font-size:13px;margin:0 0 18px}
+.orbwrap{display:flex;justify-content:center;margin:10px 0}
+#orb{width:170px;height:170px;border-radius:50%;border:0;cursor:pointer;position:relative;background:radial-gradient(circle,#0e3a55 0,#06121f 70%);box-shadow:0 0 30px #27d8ff55,inset 0 0 30px #27d8ff44;color:var(--cyan);font-size:46px}
+#orb::before,#orb::after{content:"";position:absolute;inset:-12px;border-radius:50%;border:2px dashed #27d8ff88;animation:spin 8s linear infinite}
+#orb::after{inset:-26px;border:1px solid #27d8ff44;animation-direction:reverse;animation-duration:14s}
+#orb.on{box-shadow:0 0 60px #27d8ffcc,inset 0 0 40px #27d8ff88;animation:pulse 1s ease-in-out infinite}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes pulse{50%{transform:scale(1.06)}}
+#status{text-align:center;color:var(--cyan);min-height:24px;margin:16px 0 4px}
+#heard{text-align:center;color:var(--muted);min-height:22px;font-style:italic}
+.row{display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;margin:12px 0;font-size:14px;color:var(--muted)}
+select,input[type=text]{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px}
+#txt{flex:1;min-width:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:10px 0}
+.chips button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:99px;padding:7px 13px;font-size:13px;cursor:pointer}
+#log{margin-top:14px;display:grid;gap:8px}
+.m{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 13px;font-size:14px;overflow-wrap:anywhere}
+.m.u{border-color:#27d8ff55}.m b{color:var(--cyan)}
+.m a{display:inline-block;margin-top:6px;background:var(--cyan);color:#021018;padding:6px 14px;border-radius:8px;text-decoration:none;font-weight:600}
+.note{font-size:12px;color:var(--muted);text-align:center;margin-top:20px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>JARVIS</h1>
+<p class="sub">Tap the orb and give a command</p>
+<div class="orbwrap"><button id="orb" aria-label="Start listening">🎙</button></div>
+<div id="status">Ready</div>
+<div id="heard"></div>
+<div class="row">
+<select id="lang"><option value="en-IN">English (India)</option><option value="hi-IN">हिन्दी</option><option value="en-US">English (US)</option></select>
+<label><input type="checkbox" id="wake"> Always listen (say “Jarvis …”)</label>
+</div>
+<div class="row"><input type="text" id="txt" placeholder="Or type a command…"><button class="chips" id="go" style="all:unset;cursor:pointer;color:var(--cyan)">Send</button></div>
+<div class="chips" id="chips"></div>
+<div id="log"></div>
+<p class="note">Browser version: opens apps and links, calls, WhatsApp, maps, timer, flashlight (if your phone allows). Toggling Wi‑Fi, Bluetooth or volume needs a native Android app.</p>
+</div>
+<script>
+var SR=window.SpeechRecognition||window.webkitSpeechRecognition,rec=null,active=false,tStream=null;
+var $=function(i){return document.getElementById(i)};
+var APPS={youtube:"https://www.youtube.com",whatsapp:"https://wa.me/",instagram:"https://www.instagram.com",facebook:"https://www.facebook.com",gmail:"https://mail.google.com",maps:"https://maps.google.com",chrome:"https://www.google.com",google:"https://www.google.com",telegram:"https://web.telegram.org",twitter:"https://x.com",spotify:"https://open.spotify.com",amazon:"https://www.amazon.in",flipkart:"https://www.flipkart.com"};
+var JOKES=["Why do programmers prefer dark mode? Because light attracts bugs.","I would tell you a UDP joke, but you might not get it.","There are 10 kinds of people: those who understand binary and those who don’t."];
+function add(who,html,cls){var d=document.createElement("div");d.className="m "+(cls||"");d.innerHTML="<b>"+who+":</b> "+html;$("log").prepend(d);return d}
+function esc(s){return s.replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function say(t,link,label){
+  var d=add("Jarvis",esc(t));
+  if(link){var a=document.createElement("a");a.href=link;a.target="_blank";a.rel="noopener";a.textContent=label||"Open";d.appendChild(document.createElement("br"));d.appendChild(a)}
+  try{speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(t);u.lang=$("lang").value;speechSynthesis.speak(u)}catch(e){}
+  if(link){setTimeout(function(){try{location.href=link}catch(e){}},900)}
+}
+function beep(){try{var c=new (window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator();o.connect(c.destination);o.frequency.value=880;o.start();setTimeout(function(){o.stop()},700)}catch(e){}}
+async function torch(on){
+  try{
+    if(!on){if(tStream){tStream.getTracks().forEach(function(t){t.stop()});tStream=null}return say("Flashlight off.")}
+    tStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
+    await tStream.getVideoTracks()[0].applyConstraints({advanced:[{torch:true}]});say("Flashlight on.");
+  }catch(e){say("I can’t reach the flashlight from the browser on this phone.")}
+}
+function handle(raw){
+  var s=raw.toLowerCase().trim().replace(/^(hey |ok |हे )?(jarvis|जार्विस)[,.]?\s*/,"");
+  if(!s)return say("Yes? I’m listening.");
+  add("You",esc(raw),"u");var m;
+  if(/\b(time|samay|टाइम|समय)\b/.test(s))return say("It’s "+new Date().toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"}));
+  if(/\b(date|today|aaj|तारीख)\b/.test(s)&&!/weather/.test(s))return say("Today is "+new Date().toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long",year:"numeric"}));
+  if(m=s.match(/(?:call|dial|phone)\s+([\d\s+\-]{6,})/)){var n=m[1].replace(/[^\d+]/g,"");return say("Calling "+n.split("").join(" "),"tel:"+n,"Call "+n)}
+  if(m=s.match(/(?:whatsapp|message|msg)\s+([\d\s+\-]{8,})\s*(?:saying|message|that)?\s*(.*)/)){var p=m[1].replace(/\D/g,"");if(p.length==10)p="91"+p;return say("Opening WhatsApp chat.","https://wa.me/"+p+(m[2]?"?text="+encodeURIComponent(m[2]):""),"Open WhatsApp")}
+  if(m=s.match(/timer.*?(\d+)\s*(second|sec|minute|min|hour|घंटे|मिनट)/)){var v=+m[1],u=m[2],ms=/^(second|sec)/.test(u)?v*1e3:/^(hour|घंटे)/.test(u)?v*36e5:v*6e4;setTimeout(function(){beep();say("Your timer is done.")},ms);return say("Timer set for "+v+" "+u+(v>1?"s":""))}
+  if(/(flashlight|torch|टॉर्च)/.test(s))return torch(!/(off|band|बंद)/.test(s));
+  if(m=s.match(/(?:navigate|directions?|route|take me)\s+(?:to\s+)?(.+)/)||s.match(/(?:near me|nearby)\s*(.*)/)){var q=m[1]||s;return say("Opening maps for "+q,"https://www.google.com/maps/search/"+encodeURIComponent(q),"Open Maps")}
+  if(m=s.match(/(?:play|youtube)\s+(.+?)(?:\s+on youtube)?$/)){return say("Searching YouTube for "+m[1],"https://www.youtube.com/results?search_query="+encodeURIComponent(m[1]),"Open YouTube")}
+  if(m=s.match(/(?:open|launch|start|kholo|खोलो)\s+(\w+)/)){var k=m[1];if(APPS[k])return say("Opening "+k,APPS[k],"Open "+k);return say("Searching for "+k,"https://www.google.com/search?q="+encodeURIComponent(k),"Open")}
+  if(/weather|मौसम|mausam/.test(s))return say("Here is the weather.","https://www.google.com/search?q=weather","Open weather");
+  if(/(wifi|wi-fi|bluetooth|volume|brightness|airplane|hotspot)/.test(s))return say("A browser can’t change phone settings. That needs the native Android version.");
+  if(/joke|mazak|चुटकुला/.test(s))return say(JOKES[Math.floor(Math.random()*JOKES.length)]);
+  if(/(who are you|your name|tum kaun|तुम कौन)/.test(s))return say("I am Jarvis, your voice assistant.");
+  if(/^(hi|hello|hey|namaste|नमस्ते)/.test(s))return say("Hello! How can I help?");
+  if(/\d/.test(s)&&/(plus|minus|times|into|divided|multiplied|[+\-*\/x])/.test(s)){
+    var e=s.replace(/plus/g,"+").replace(/minus/g,"-").replace(/(multiplied by|times|into| x )/g,"*").replace(/(divided by)/g,"/").replace(/[^0-9+\-*\/.() ]/g,"");
+    try{var r=Function('"use strict";return ('+e+')')();if(isFinite(r))return say("The answer is "+Math.round(r*1e6)/1e6)}catch(x){}
+  }
+  say("Let me search that for you.","https://www.google.com/search?q="+encodeURIComponent(s),"Search Google");
+}
+function listen(){
+  if(!SR)return say("Voice recognition isn’t supported in this browser. Please use Chrome on Android.");
+  if(active){active=false;rec&&rec.stop();return}
+  rec=new SR();rec.lang=$("lang").value;rec.interimResults=true;rec.continuous=$("wake").checked;
+  rec.onstart=function(){active=true;$("orb").classList.add("on");$("status").textContent="Listening…"};
+  rec.onresult=function(ev){
+    var t="",fin=false;
+    for(var i=ev.resultIndex;i<ev.results.length;i++){t+=ev.results[i][0].transcript;if(ev.results[i].isFinal)fin=true}
+    $("heard").textContent="“"+t+"”";
+    if(fin){
+      var low=t.toLowerCase();
+      if(rec.continuous&&!/(jarvis|जार्विस)/.test(low))return;
+      handle(t);
+    }
+  };
+  rec.onerror=function(e){$("status").textContent=e.error==="not-allowed"?"Microphone blocked. Allow mic access.":"Error: "+e.error;if(e.error==="not-allowed")active=false};
+  rec.onend=function(){if(active&&rec.continuous){try{rec.start()}catch(e){}return}active=false;$("orb").classList.remove("on");$("status").textContent="Ready"};
+  try{rec.start()}catch(e){}
+}
+$("orb").onclick=listen;
+$("go").onclick=function(){var v=$("txt").value;if(v){handle(v);$("txt").value=""}};
+$("txt").onkeydown=function(e){if(e.key==="Enter")$("go").onclick()};
+["what time is it","call 9876543210","open youtube","play arijit singh songs","navigate to Bhopal station","set timer for 2 minutes","flashlight on","25 times 4","tell me a joke"].forEach(function(c){
+  var b=document.createElement("button");b.textContent=c;b.onclick=function(){handle(c)};$("chips").appendChild(b)});
+add("Jarvis","Online. Tap the orb and speak, or try a command below.");
+</script>
+</body>
+</html>
